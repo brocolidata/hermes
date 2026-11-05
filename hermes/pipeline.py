@@ -60,8 +60,8 @@ class Pipeline:
 
     def _get_window_from_schedule(self) -> dict:
         cron = croniter(self.schedule, dt.datetime.now())
-        start_timestamp = cron.get_prev()
-        end_timestamp = cron.next()
+        start_timestamp = cron.get_prev(ret_type=dt.datetime)
+        end_timestamp = cron.next(ret_type=dt.datetime)
         return {"start_timestamp":start_timestamp, "end_timestamp":end_timestamp}
     
     def create_run(self, run_context: dict | None = None) -> "PipelineRun":

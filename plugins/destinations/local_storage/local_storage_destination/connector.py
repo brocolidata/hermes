@@ -1,3 +1,5 @@
+import pathlib
+
 import omegaconf
 from generic_object_storage_destination.connector import ObjectStorageDestination
 
@@ -15,3 +17,6 @@ class LocalStorageDestination(ObjectStorageDestination):
     @property
     def prefix(self):
         return self._prefix
+
+    def _prepare_path(self, path: str) -> None:
+        pathlib.Path(path).parent.mkdir(parents=True, exist_ok=True)

@@ -9,7 +9,6 @@ authors = [
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "hermes",
-    "fsspec>=2025.2.0",
 ]
 
 [tool.uv.sources]

@@ -1,6 +1,3 @@
-import json
-from unittest.mock import patch
-
 import omegaconf
 import pytest
 from generic_object_storage_destination.exceptions import ObjectStorageDestinationError
@@ -50,39 +47,27 @@ def test_get_object_path(mock_local_storage_config):
     assert path.startswith(expected_path_start)
 
 
-def test_load(mock_local_storage_config, mock_fsspec_open):
-    """Test the load method."""
-    mock_fsspec, mock_file_instance = mock_fsspec_open
+@pytest.mark.parametrize("fmt", ["json", "csv", "parquet"])
+def test_load_writes_file(
+    mock_local_storage_config, sample_relation, duckdb_con, tmp_path, fmt
+):
+    """load() writes a readable file in each supported format."""
+    mock_local_storage_config.config.bucket = (tmp_path / "bucket").as_posix()
+    mock_local_storage_config.config.format = fmt
     destination = LocalStorageDestination(mock_local_storage_config)
-    data = {"doc_id": 123, "content": "This is a test document."}
-    destination.load(SOURCE_NAME, SOURCE_TABLE_NAME, data)
+    destination.load(SOURCE_NAME, SOURCE_TABLE_NAME, sample_relation, duckdb_con)
 
-    # Ensure `fsspec.open` was called at least once
-    mock_fsspec.assert_called_once()
-    expected_path_start = f"{TEST_SERVICE_PREFIX}/{BUCKET_NAME}/{SOURCE_NAME}/{SOURCE_TABLE_NAME}/{SOURCE_TABLE_NAME}_"
-    # Extract actual call arguments
-    actual_call_args, actual_call_kwargs = mock_fsspec.call_args
-
-    # Ensure the correct file path and mode are used
-    assert actual_call_kwargs["urlpath"].startswith(expected_path_start)
-    assert actual_call_kwargs["mode"] == "w"
-
-    # Ensure correct data was written to the file
-    mock_file_instance.write.assert_called()
-
-    # Validate the actual JSON data written
-    written_data = "".join(
-        call.args[0] for call in mock_file_instance.write.call_args_list
-    )
-    assert json.loads(written_data) == data
+    files = list((tmp_path / "bucket" / SOURCE_NAME / SOURCE_TABLE_NAME).glob(f"*.{fmt}"))
+    assert len(files) == 1
+    reader = {"json": "read_json_auto", "csv": "read_csv_auto", "parquet": "read_parquet"}[fmt]
+    rows = duckdb_con.sql(
+        f"SELECT id, value FROM {reader}('{files[0].as_posix()}') ORDER BY id"
+    ).fetchall()
+    assert rows == [(1, "A"), (2, "B")]
 
 
-@patch("fsspec.open", side_effect=Exception("Filesystem error"))
-def test_load_object_storage_exception(mock_fsspec_open, mock_local_storage_config):
-    """Test that LocalStorageDestination.load raises an exception on fsspec error."""
+def test_load_unsupported_format(mock_local_storage_config, sample_relation, duckdb_con):
+    mock_local_storage_config.config.format = "xml"
     destination = LocalStorageDestination(mock_local_storage_config)
-    data = {"key": "value"}
     with pytest.raises(ObjectStorageDestinationError):
-        destination.load("test_source", "test_table", data)
-
-    mock_fsspec_open.assert_called_once()
+        destination.load("test_source", "test_table", sample_relation, duckdb_con)

@@ -1,7 +1,5 @@
 import os
 import pathlib
-from unittest.mock import mock_open, patch
-
 import omegaconf
 import pytest
 
@@ -15,14 +13,6 @@ def get_test_pipelines():
     config = omegaconf.OmegaConf.load(config_file_path)
     pipeline_names = [p.name for p in config.pipelines]
     return pipeline_names
-
-
-@pytest.fixture
-def mock_fsspec_open():
-    """Fixture to mock fsspec.open in a context manager."""
-    mock_file = mock_open()
-    with patch("fsspec.open", mock_file):
-        yield mock_file  # Provide the mock to tests
 
 
 @pytest.fixture
@@ -43,20 +33,15 @@ def patch_config(monkeypatch, test_folder):
     yield
 
 
-@pytest.fixture
-def mock_athena_to_iceberg():
-    """Fixture to mock awswrangler.athena.to_iceberg."""
-    with patch("awswrangler.athena.to_iceberg") as mock_to_iceberg:
-        yield mock_to_iceberg  # Provide the mock to tests
-
-
 @pytest.mark.parametrize("pipeline_name", ["sync_float_rates"])
 def test_multi_destination_pipelines(
     patch_config,
     set_aws_env_vars,
-    mock_fsspec_open,
-    mock_athena_to_iceberg,
+    mock_duckdb_connection,
     set_hermes_project_folder,
     pipeline_name,
 ):
     hermes.run_pipeline(pipeline_name)
+    sqls = [c.args[0] for c in mock_duckdb_connection.execute.call_args_list]
+    assert any(s.startswith("COPY") for s in sqls)
+    assert any(s.startswith("CREATE TABLE") or s.startswith("INSERT INTO") for s in sqls)

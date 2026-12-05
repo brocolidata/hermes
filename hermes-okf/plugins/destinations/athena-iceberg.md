@@ -10,7 +10,7 @@ generated: { by: "pi/claude-sonnet-4-20250514", at: "2025-07-17T00:00:00Z" }
 
 # Athena Iceberg Destination
 
-Loads processed DataFrames into AWS Athena Iceberg tables using `awswrangler`.
+Loads DuckDB relations into Glue-catalogued Iceberg tables (queryable from Athena) using DuckDB's `iceberg` extension (`ATTACH ... ENDPOINT_TYPE glue`, then `CREATE TABLE AS` / `INSERT INTO`). Requires `account_id` in config.
 
 ## Entry Point
 
@@ -25,7 +25,7 @@ athena_iceberg = "athena_iceberg_destination:AthenaIcebergDestination"
 
 Extends [BaseDestination](/core/connectors.md).
 
-**`data_stage`:** `"processed"` — receives Pandas DataFrames (post-processing by the source connector).
+**`data_stage`:** `"processed"` — receives a DuckDB `Relation` (post-processing by the source connector).
 
 ### Configuration
 
@@ -40,13 +40,13 @@ Extends [BaseDestination](/core/connectors.md).
 
 | Method                                              | Description                                            |
 |-----------------------------------------------------|--------------------------------------------------------|
-| `load(source_name, table_name, data: DataFrame)`    | Creates/appends to an Iceberg table via `wr.athena.to_iceberg()` |
+| `load(source_name, table_name, data: Relation, con)` | Attaches the Glue catalog, then creates or appends to the Iceberg table |
 | `_get_full_table_location(source, table)`           | `{table_location}/{source}/{table}/`                   |
 | `_get_full_temp_path(source, table)`                | `{temp_path}/{source}/{table}/`                        |
 
 ### Write Behavior
 
-Uses `awswrangler.athena.to_iceberg()` with:
+`table_location` / `temp_path` are kept for logging only. Previously used `awswrangler.athena.to_iceberg()` with:
 - `table_type = "ICEBERG"`
 - `mode = "append"`
 - `keep_files = False`
@@ -54,8 +54,7 @@ Uses `awswrangler.athena.to_iceberg()` with:
 
 ### Dependencies
 
-- `awswrangler` (AWS SDK for Pandas)
-- `pandas`
+- `duckdb` (httpfs, aws, iceberg extensions)
 
 ## Exceptions
 

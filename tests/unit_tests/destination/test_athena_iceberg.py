@@ -1,10 +1,8 @@
-from unittest.mock import patch
+from unittest.mock import MagicMock
 
-import pandas as pd
 import pytest
 from athena_iceberg_destination.connector import AthenaIcebergDestination
 from athena_iceberg_destination.exceptions import AthenaIcebergDestinationError
-from botocore.exceptions import BotoCoreError
 from omegaconf import DictConfig
 
 
@@ -18,44 +16,56 @@ def test_destination_config():
                 "glue_database": "raw_glue_database",
                 "table_location": "s3://a-bucket/table-location",
                 "temp_path": "s3://a-bucket/temp-path",
+                "account_id": "123456789012",
             },
         }
     )
 
 
-@pytest.fixture
-def test_dataframe():
-    """Fixture to create a test DataFrame."""
-    return pd.DataFrame({"id": [1, 2, 3], "value": ["A", "B", "C"]})
+def _mock_con(attached: int, table_exists: int):
+    con = MagicMock()
+    con.execute.return_value.fetchone.side_effect = [(attached,), (table_exists,)]
+    return con
 
 
-def test_load_data(mock_athena_to_iceberg, test_destination_config, test_dataframe):
-    """Test the load method of AthenaIcebergDestination."""
+def _sqls(con):
+    return [c.args[0] for c in con.execute.call_args_list]
+
+
+def test_extensions():
+    assert AthenaIcebergDestination.extensions == ("httpfs", "aws", "iceberg")
+
+
+def test_load_creates_table(test_destination_config):
     destination = AthenaIcebergDestination(test_destination_config)
-
     assert destination.name == "demo_athena_iceberg"
+    con = _mock_con(attached=0, table_exists=0)
+    relation = MagicMock()
 
-    # Call load method
-    destination.load("test_source", "test_table", test_dataframe)
+    destination.load("test_source", "test_table", relation, con)
 
-    # Validate `to_iceberg` call
-    mock_athena_to_iceberg.assert_called_once_with(
-        df=test_dataframe,
-        database="raw_glue_database",
-        table="test_table",
-        table_location="s3://a-bucket/table-location/test_source/test_table/",
-        temp_path="s3://a-bucket/temp-path/test_source/test_table/",
-        workgroup="primary",
+    sqls = _sqls(con)
+    assert any("ATTACH '123456789012' AS hermes_glue (TYPE iceberg, ENDPOINT_TYPE glue)" in s for s in sqls)
+    assert any(
+        s.startswith("CREATE TABLE hermes_glue.raw_glue_database.test_table AS SELECT * FROM _hermes_in")
+        for s in sqls
     )
+    relation.create_view.assert_called_once()
 
 
-@patch("awswrangler.athena.to_iceberg", side_effect=BotoCoreError)
-def test_load_data_exception(
-    mock_athena_to_iceberg, test_destination_config, test_dataframe
-):
-    """Test that AthenaIcebergDestination.load raises an exception on BotoCoreError."""
+def test_load_appends_when_table_exists(test_destination_config):
     destination = AthenaIcebergDestination(test_destination_config)
-    with pytest.raises(AthenaIcebergDestinationError):
-        destination.load("test_source", "test_table", test_dataframe)
+    con = _mock_con(attached=1, table_exists=1)
+    destination.load("test_source", "test_table", MagicMock(), con)
 
-    mock_athena_to_iceberg.assert_called_once()
+    sqls = _sqls(con)
+    assert not any(s.startswith("ATTACH") for s in sqls)
+    assert any(s.startswith("INSERT INTO hermes_glue.raw_glue_database.test_table") for s in sqls)
+
+
+def test_load_data_exception(test_destination_config):
+    destination = AthenaIcebergDestination(test_destination_config)
+    con = MagicMock()
+    con.execute.side_effect = Exception("catalog error")
+    with pytest.raises(AthenaIcebergDestinationError):
+        destination.load("test_source", "test_table", MagicMock(), con)

@@ -23,7 +23,7 @@ local_storage = "local_storage_destination:LocalStorageDestination"
 
 ## Class: `LocalStorageDestination`
 
-Extends `ObjectStorageDestination`. Sets `prefix = ""` (empty string) so `fsspec` writes directly to local paths.
+Extends `ObjectStorageDestination`. Sets `prefix = ""` (empty string) so `COPY` writes directly to local paths; parent directories are created in `_prepare_path`.
 
 The `bucket` config key represents the local folder where data will be written.
 

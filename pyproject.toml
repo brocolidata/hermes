@@ -8,6 +8,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "croniter>=6.2.2",
     "omegaconf>=2.3.0",
+    "duckdb>=1.4.0",
+    "pyarrow>=19.0.1",
 ]
 
 [tool.uv.sources]
@@ -31,11 +33,10 @@ local_storage_destination = [
     "local_storage_destination",
 ]
 
-ingestion_core = ["pandas>=2.2.3", "pyarrow>=19.0.1", "requests>=2.32.3"]
+ingestion_core = ["requests>=2.32.3"]
+compat = ["pandas>=2.2.3"]
 
-s3_destination_core = ["s3fs>=2025.2.0"]
 
-athena_iceberg_destination_core = ["awswrangler>=3.10.1"]
 
 cli = ["hermes_cli"]
 

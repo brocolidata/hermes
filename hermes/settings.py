@@ -221,3 +221,35 @@ ATHENA_ICEBERG_ANTE_PROCESS_MSG = """
     Athena Iceberg: start loading data to {glue_database}.{glue_table}.
         table location: {table_location}, temp path: {temp_path}
 """
+
+
+### DuckDB
+DUCKDB_DEFAULTS = {
+    "memory_limit": "2GB",
+    "threads": 4,
+    "temp_directory": None,
+    "extensions": [],
+    "credential_chain": True,
+}
+
+
+def get_duckdb_config() -> dict:
+    """Resolve DuckDB settings. Precedence: env vars > hermes_config.yml `duckdb:` block > defaults.
+
+    Env vars: HERMES_DUCKDB_MEMORY_LIMIT, HERMES_DUCKDB_THREADS, HERMES_DUCKDB_TEMP_DIRECTORY.
+    """
+    cfg = dict(DUCKDB_DEFAULTS)
+    try:
+        if get_hermes_config_file_path():
+            cfg.update((load_hermes_config_file().get("duckdb") or {}))
+    except Exception:
+        pass
+    if os.getenv("HERMES_DUCKDB_MEMORY_LIMIT"):
+        cfg["memory_limit"] = os.environ["HERMES_DUCKDB_MEMORY_LIMIT"]
+    if os.getenv("HERMES_DUCKDB_THREADS"):
+        cfg["threads"] = int(os.environ["HERMES_DUCKDB_THREADS"])
+    if os.getenv("HERMES_DUCKDB_TEMP_DIRECTORY"):
+        cfg["temp_directory"] = os.environ["HERMES_DUCKDB_TEMP_DIRECTORY"]
+    if cfg["temp_directory"]:
+        pathlib.Path(cfg["temp_directory"]).mkdir(parents=True, exist_ok=True)
+    return cfg

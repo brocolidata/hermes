@@ -10,6 +10,8 @@ generated: { by: "pi/claude-sonnet-4-20250514", at: "2025-07-17T00:00:00Z" }
 
 # Pipeline Engine
 
+> **DuckDB:** each `PipelineRun` owns a per-run in-memory DuckDB connection (`hermes.duckdb_utils.create_connection`; memory_limit/threads/temp_directory from `settings.get_duckdb_config()`, extensions taken from the destinations' `extensions`). It is passed as `con` to `BaseSource.extract` and `BaseDestination.load`, and closed at the end of `run()`. Sources must implement `to_tabular`.
+
 The pipeline module is the heart of Hermes. It provides two classes that separate **configuration** from **execution**.
 
 ## Classes

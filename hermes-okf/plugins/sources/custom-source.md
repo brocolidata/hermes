@@ -10,7 +10,7 @@ generated: { by: "pi/claude-sonnet-4-20250514", at: "2025-07-17T00:00:00Z" }
 
 # Custom Source
 
-The Custom Source plugin allows users to write their own Python extractor classes and reference them in pipeline configuration. It is the only source connector currently shipped with Hermes.
+The Custom Source plugin allows users to write their own Python extractor classes and reference them in pipeline configuration. See also [PDF Source](/plugins/sources/pdf-source.md) for PDF files.
 
 ## Entry Point
 

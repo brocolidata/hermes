@@ -13,3 +13,8 @@
 - Replaced pandas/fsspec/awswrangler data flow with per-run DuckDB connection and Relation objects
 - Added `BaseSource.to_tabular`, `hermes/duckdb_utils.py`, DuckDB settings
 - Updated object storage, S3, local storage, Athena Iceberg and custom source docs
+
+## PDF source
+
+- Added `pdf_source` plugin (`type: pdf`): requests.Session config + user pdfplumber parser function
+- Added `plugins/sources/pdf-source.md` and linked it from the plugin indexes

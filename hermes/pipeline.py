@@ -8,6 +8,8 @@ from croniter import croniter
 from hermes import connectors
 from hermes import exceptions as hermes_exceptions
 from hermes import logging_utils, utils
+from hermes.destinations.utils import BaseDestination
+from hermes.sources.utils import BaseSource
 
 logger = logging_utils.get_logger()
 
@@ -52,10 +54,10 @@ class Pipeline:
             for dc_connector in connectors_configs
         ]
 
-    def _get_sources_connectors(self) -> list:
+    def _get_sources_connectors(self) -> list[BaseSource]:
         return self._get_connector("source")
 
-    def _get_destinations_connectors(self) -> list:
+    def _get_destinations_connectors(self) -> list[BaseDestination]:
         return self._get_connector("destination")
 
     def _get_window_from_schedule(self) -> dict:

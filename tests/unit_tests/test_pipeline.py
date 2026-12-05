@@ -52,6 +52,9 @@ def test_pipeline_initialization(mock_get_connector, pipeline_config):
 @patch("hermes.utils.get_definitions_from_file")
 def test_get_pipeline_success(mock_get_definitions):
     """Test get_pipeline function when pipeline exists."""
+    # Clear any cached definitions to ensure fresh read
+    from hermes.utils import get_definitions_from_file
+    get_definitions_from_file.cache_clear()
     mock_get_definitions.return_value = omegaconf.OmegaConf.create(
         {"pipelines": [{"name": "sync_float_rates"}, {"name": "another_pipeline"}]}
     )
@@ -63,6 +66,9 @@ def test_get_pipeline_success(mock_get_definitions):
 @patch("hermes.utils.get_definitions_from_file")
 def test_get_pipeline_not_found(mock_get_definitions):
     """Test get_pipeline function when pipeline does not exist."""
+    # Clear any cached definitions to ensure fresh read
+    from hermes.utils import get_definitions_from_file
+    get_definitions_from_file.cache_clear()
     mock_get_definitions.return_value = omegaconf.OmegaConf.create(
         {"pipelines": [{"name": "another_pipeline"}]}
     )

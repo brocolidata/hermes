@@ -15,7 +15,8 @@ class FloatRatesSourceExtractor(CustomSourceExtractor):
         raw_data = response.json()
         return {OUTPUT_NAME: raw_data}
 
-    def process_data(self, output_dc: dict) -> dict[str, pd.DataFrame]:
-        raw_data = output_dc[OUTPUT_NAME]
-        df = pd.DataFrame(list(raw_data.values()))
-        return df
+    def to_tabular(self, raw_data: dict) -> list[dict]:
+        return list(raw_data.values())
+
+    def process_data(self, output_dc: dict) -> pd.DataFrame:
+        return pd.DataFrame(self.to_tabular(output_dc[OUTPUT_NAME]))

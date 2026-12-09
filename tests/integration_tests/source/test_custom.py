@@ -22,8 +22,7 @@ def set_config_for_custom_source(monkeypatch, test_folder):
 def test_custom_source(
     set_config_for_custom_source,
     set_aws_env_vars,
-    mock_fsspec_open,
-    mock_athena_to_iceberg,
+    mock_duckdb_connection,
     set_hermes_project_folder
 ):
     # hermes.run_pipeline(TEST_PIPELINE_NAME)
@@ -52,8 +51,7 @@ def test_custom_source_exception(
     mock_requests_get,
     set_config_for_custom_source,
     set_aws_env_vars,
-    mock_fsspec_open,
-    mock_athena_to_iceberg,
+    mock_duckdb_connection,
     set_hermes_project_folder,
     run_context_timestamps
 ):

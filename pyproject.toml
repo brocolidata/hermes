@@ -8,10 +8,13 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "croniter>=6.2.2",
     "omegaconf>=2.3.0",
+    "duckdb>=1.4.0",
+    "pyarrow>=19.0.1",
 ]
 
 [tool.uv.sources]
 custom_source = { path = "./plugins/sources/custom", editable = true }
+pdf_source = { path = "./plugins/sources/pdf", editable = true }
 athena_iceberg_destination = { path = "./plugins/destinations/athena_iceberg", editable = true }
 generic_object_storage_destination = { path = "./plugins/destinations/generic_object_storage", editable = true }
 s3_destination = { path = "./plugins/destinations/s3", editable = true }
@@ -22,6 +25,8 @@ hermes_cli = { path = "./plugins/utils/hermes_cli", editable = true }
 [project.optional-dependencies]
 custom_source = ["custom_source"]
 
+pdf_source = ["pdf_source"]
+
 athena_iceberg_destination = ["athena_iceberg_destination"]
 
 s3_destination = ["generic_object_storage_destination", "s3_destination"]
@@ -31,11 +36,10 @@ local_storage_destination = [
     "local_storage_destination",
 ]
 
-ingestion_core = ["pandas>=2.2.3", "pyarrow>=19.0.1", "requests>=2.32.3"]
+ingestion_core = ["requests>=2.32.3"]
+compat = ["pandas>=2.2.3"]
 
-s3_destination_core = ["s3fs>=2025.2.0"]
 
-athena_iceberg_destination_core = ["awswrangler>=3.10.1"]
 
 cli = ["hermes_cli"]
 

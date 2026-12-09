@@ -52,6 +52,9 @@ def test_pipeline_initialization(mock_get_connector, pipeline_config):
 @patch("hermes.utils.get_definitions_from_file")
 def test_get_pipeline_success(mock_get_definitions):
     """Test get_pipeline function when pipeline exists."""
+    # Clear any cached definitions to ensure fresh read
+    from hermes.utils import get_definitions_from_file
+    get_definitions_from_file.cache_clear()
     mock_get_definitions.return_value = omegaconf.OmegaConf.create(
         {"pipelines": [{"name": "sync_float_rates"}, {"name": "another_pipeline"}]}
     )
@@ -63,6 +66,9 @@ def test_get_pipeline_success(mock_get_definitions):
 @patch("hermes.utils.get_definitions_from_file")
 def test_get_pipeline_not_found(mock_get_definitions):
     """Test get_pipeline function when pipeline does not exist."""
+    # Clear any cached definitions to ensure fresh read
+    from hermes.utils import get_definitions_from_file
+    get_definitions_from_file.cache_clear()
     mock_get_definitions.return_value = omegaconf.OmegaConf.create(
         {"pipelines": [{"name": "another_pipeline"}]}
     )
@@ -71,3 +77,40 @@ def test_get_pipeline_not_found(mock_get_definitions):
         """
     with pytest.raises(PipelineError, match=ERROR_MSG):
         get_pipeline("sync_float_rates")
+
+
+@patch("hermes.pipeline.duckdb_utils.create_connection")
+def test_pipeline_run_connection_lifecycle(mock_create_connection):
+    """PipelineRun creates one connection with destination extensions and closes it after run()."""
+    from hermes.pipeline import PipelineRun
+
+    destination = MagicMock()
+    destination.extensions = ("httpfs", "aws")
+    pipeline = MagicMock()
+    pipeline.destinations_connectors = [destination]
+    pipeline.sources_connectors = []
+
+    run = PipelineRun(pipeline)
+    mock_create_connection.assert_called_once_with(extensions=("aws", "httpfs"))
+    run.run()
+    mock_create_connection.return_value.close.assert_called_once()
+
+
+@patch("hermes.pipeline.duckdb_utils.create_connection")
+def test_process_extract_stages(mock_create_connection, duckdb_con):
+    from hermes.pipeline import PipelineRun
+
+    mock_create_connection.return_value = duckdb_con
+    pipeline = MagicMock()
+    pipeline.destinations_connectors = []
+    run = PipelineRun(pipeline)
+
+    source = MagicMock()
+    source._get_table_config.return_value = {"data_key": "k"}
+    source.process_data.return_value = [{"a": 1}]
+
+    run._process_extract({"k": "raw"}, source, "t", "raw")
+    source.to_relation.assert_called_once_with(duckdb_con, "raw", "t")
+
+    rel = run._process_extract({"k": "raw"}, source, "t", "processed")
+    assert rel.fetchall() == [(1,)]

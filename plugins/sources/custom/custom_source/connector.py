@@ -4,7 +4,6 @@ import typing
 from runpy import run_path
 
 import omegaconf
-import pandas as pd
 from custom_source.exceptions import CustomSourceError
 
 from hermes import settings
@@ -84,7 +83,7 @@ class CustomSource(BaseSource):
 
 
     def extract(
-        self, source_table_name: str, run_context: dict
+        self, source_table_name: str, run_context: dict, con=None
     ) -> dict[str, typing.Any]:
         """Run the extract method of the custom extractor
 
@@ -109,7 +108,35 @@ class CustomSource(BaseSource):
             )
         return dc_outputs
 
-    def process_data(self, dc_outputs: dict[str, typing.Any]) -> pd.DataFrame:
+    def to_tabular(self, raw_data: typing.Any, source_table_name: str) -> typing.Any:
+        """Call the user-defined to_tabular method of the custom extractor
+
+        Args:
+            raw_data (typing.Any): raw output of the extract method for the table
+            source_table_name (str): name of the source table
+
+        Raises:
+            CustomSourceError: if the extractor doesn't define to_tabular or it fails
+
+        Returns:
+            typing.Any: Relation, Arrow table, DataFrame or list of dicts
+        """
+        try:
+            extractor = self.extractor_obj()
+            tabular = extractor.to_tabular(raw_data)
+        except Exception as e:
+            raise CustomSourceError(
+                name=self.name, process_step="tabularization", error=str(e)
+            )
+        if tabular is NotImplemented:
+            raise CustomSourceError(
+                name=self.name,
+                process_step="tabularization",
+                error=f"{self.extractor_name} must implement to_tabular()",
+            )
+        return tabular
+
+    def process_data(self, dc_outputs: dict[str, typing.Any]) -> typing.Any:
         """Run the process_data method of the custom extractor
 
         Args:
@@ -119,7 +146,7 @@ class CustomSource(BaseSource):
             CustomSourceError: if any exception is raised during the call to the process_data method
 
         Returns:
-            pd.DataFrame: processed data
+            typing.Any: processed tabular data (Relation, Arrow table, DataFrame or list of dicts)
         """
         try:
             extractor = self.extractor_obj()
@@ -137,5 +164,10 @@ class CustomSourceExtractor(abc.ABC):
         return NotImplemented
 
     @abc.abstractmethod
-    def process_data(raw_data: dict) -> dict[str, pd.DataFrame]:
+    def to_tabular(self, raw_data: typing.Any) -> typing.Any:
+        """Convert the raw output of one table to a Relation, Arrow table, DataFrame or list of dicts."""
+        return NotImplemented
+
+    def process_data(self, raw_data: dict) -> typing.Any:
+        """Optional: processed-stage transformation returning tabular data."""
         return NotImplemented

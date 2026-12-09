@@ -1,6 +1,5 @@
-import awswrangler as wr
+import duckdb
 import omegaconf
-import pandas as pd
 
 from athena_iceberg_destination.exceptions import (
     AthenaIcebergDestinationError,
@@ -13,7 +12,11 @@ logger = get_logger()
 
 
 class AthenaIcebergDestination(BaseDestination):
-    """Destination connector for Apache Iceberg tables in AWS Athena."""
+    """Destination connector for Apache Iceberg tables in AWS Glue (queryable from Athena),
+    written through DuckDB's iceberg extension."""
+
+    extensions = ("httpfs", "aws", "iceberg")
+    catalog_alias = "hermes_glue"
 
     def __init__(self, destination_config: omegaconf.dictconfig.DictConfig):
         """Create an instance of the connector
@@ -28,6 +31,8 @@ class AthenaIcebergDestination(BaseDestination):
         self.glue_database = self.config.glue_database
         self.table_location = self.config.table_location
         self.workgroup = self.config.get("workgroup", "primary")
+        # Glue catalog id (AWS account id) used by ATTACH ... ENDPOINT_TYPE glue
+        self.account_id = self.config.get("account_id")
 
     def _get_full_table_location(self, source_name: str, source_table_name: str) -> str:
         """Return full table path
@@ -55,13 +60,40 @@ class AthenaIcebergDestination(BaseDestination):
         temp_path = f"{self.temp_path}/{source_name}/{source_table_name}/"
         return temp_path
 
-    def load(self, source_name: str, source_table_name: str, data: pd.DataFrame):
+    def _attach_catalog(self, con: duckdb.DuckDBPyConnection) -> None:
+        attached = con.execute(
+            "SELECT count(*) FROM duckdb_databases() WHERE database_name = ?",
+            [self.catalog_alias],
+        ).fetchone()[0]
+        if not attached:
+            con.execute(
+                f"ATTACH '{self.account_id}' AS {self.catalog_alias} "
+                "(TYPE iceberg, ENDPOINT_TYPE glue)"
+            )
+
+    def _table_exists(self, con: duckdb.DuckDBPyConnection, table: str) -> bool:
+        return bool(
+            con.execute(
+                "SELECT count(*) FROM duckdb_tables() "
+                "WHERE database_name = ? AND schema_name = ? AND table_name = ?",
+                [self.catalog_alias, self.glue_database, table],
+            ).fetchone()[0]
+        )
+
+    def load(
+        self,
+        source_name: str,
+        source_table_name: str,
+        data: duckdb.DuckDBPyRelation,
+        con: duckdb.DuckDBPyConnection,
+    ):
         """Load data outputs of extract connector to destination
 
         Args:
             source_name (str): name of the source
             source_table_name (str): name of the source table
-            data (pd.DataFrame): data to load
+            data (duckdb.DuckDBPyRelation): data to load
+            con (duckdb.DuckDBPyConnection): run connection
 
         Raises:
             AthenaIcebergDestinationError: if any exception is raised during load to destination
@@ -77,15 +109,15 @@ class AthenaIcebergDestination(BaseDestination):
             temp_path=temp_path,
         )
         logger.info(formated_ante_msg)
+        view_name = "_hermes_in"
         try:
-            wr.athena.to_iceberg(
-                df=data,
-                database=self.glue_database,
-                table=source_table_name,
-                table_location=table_location,
-                temp_path=temp_path,
-                workgroup=self.workgroup,
-            )
+            self._attach_catalog(con)
+            data.create_view(view_name, replace=True)
+            full_name = f"{self.catalog_alias}.{self.glue_database}.{source_table_name}"
+            if self._table_exists(con, source_table_name):
+                con.execute(f"INSERT INTO {full_name} SELECT * FROM {view_name}")
+            else:
+                con.execute(f"CREATE TABLE {full_name} AS SELECT * FROM {view_name}")
         except Exception as e:
             raise AthenaIcebergDestinationError(
                 glue_database=self.glue_database,

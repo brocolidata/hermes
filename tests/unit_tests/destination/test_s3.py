@@ -1,5 +1,4 @@
-import json
-from unittest.mock import patch
+from unittest.mock import MagicMock
 
 import omegaconf
 import pytest
@@ -57,39 +56,33 @@ def test_get_object_path(mock_object_storage_config):
     assert path.startswith(expected_path_start)
 
 
-def test_load(mock_object_storage_config, mock_fsspec_open):
-    """Test the load method."""
-    mock_fsspec, mock_file_instance = mock_fsspec_open
+def test_extensions():
+    assert S3Destination.extensions == ("httpfs", "aws")
+
+
+def test_load_issues_copy(mock_object_storage_config, sample_relation):
+    """load() must COPY the relation to the s3 path."""
     destination = S3Destination(mock_object_storage_config)
-    data = {"key": "value"}
-    destination.load(SOURCE_NAME, SOURCE_TABLE_NAME, data)
+    con = MagicMock()
+    relation = MagicMock()
+    destination.load(SOURCE_NAME, SOURCE_TABLE_NAME, relation, con)
 
-    # Ensure `fsspec.open` was called at least once
-    mock_fsspec.assert_called_once()
-    expected_path_start = f"{TEST_SERVICE_PREFIX}/{BUCKET_NAME}/{SOURCE_NAME}/{SOURCE_TABLE_NAME}/{SOURCE_TABLE_NAME}_"
-    # Extract actual call arguments
-    actual_call_args, actual_call_kwargs = mock_fsspec.call_args
-
-    # Ensure the correct file path and mode are used
-    assert actual_call_kwargs["urlpath"].startswith(expected_path_start)
-    assert actual_call_kwargs["mode"] == "w"
-
-    # Ensure correct data was written to the file
-    mock_file_instance.write.assert_called()
-
-    # Validate the actual JSON data written
-    written_data = "".join(
-        call.args[0] for call in mock_file_instance.write.call_args_list
-    )
-    assert json.loads(written_data) == data
+    relation.create_view.assert_called_once()
+    copy_sql = con.execute.call_args_list[0].args[0]
+    assert copy_sql.startswith("COPY _hermes_out TO 's3://")
+    assert "FORMAT json" in copy_sql
 
 
-@patch("fsspec.open", side_effect=Exception("Filesystem error"))
-def test_load_object_storage_exception(mock_fsspec_open, mock_object_storage_config):
-    """Test that ObjectStorageDestination.load raises an exception on fsspec error."""
+def test_load_unsupported_format(mock_object_storage_config, sample_relation, duckdb_con):
+    mock_object_storage_config.config.format = "xml"
     destination = S3Destination(mock_object_storage_config)
-    data = {"key": "value"}
     with pytest.raises(ObjectStorageDestinationError):
-        destination.load("test_source", "test_table", data)
+        destination.load("test_source", "test_table", sample_relation, duckdb_con)
 
-    mock_fsspec_open.assert_called_once()
+
+def test_load_copy_exception(mock_object_storage_config):
+    destination = S3Destination(mock_object_storage_config)
+    con = MagicMock()
+    con.execute.side_effect = Exception("COPY failed")
+    with pytest.raises(ObjectStorageDestinationError):
+        destination.load("test_source", "test_table", MagicMock(), con)

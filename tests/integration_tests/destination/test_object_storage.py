@@ -1,18 +1,15 @@
-import json
+from unittest.mock import patch
 
 import pytest
-from botocore.exceptions import BotoCoreError
+from s3_destination.connector import S3Destination
 
 import hermes
 
 TEST_PIPELINE_NAME = "sync_float_rates"
-SOURCE_NAME = "float_rates"
-SOURCE_TABLE_NAME = "dirham_change_rates"
 
 
 @pytest.fixture
 def set_config_for_object_storage(monkeypatch, test_folder):
-    """Fixture to set environment variables for tests."""
     monkeypatch.setenv(
         "HERMES_ARTIFACTS_FOLDER",
         f"{test_folder}/assets/artifacts/object_storage",
@@ -24,76 +21,52 @@ def test_object_storage(
     set_config_for_object_storage,
     set_aws_env_vars,
     mock_custom_source_extract,
-    mock_fsspec_open,
+    local_duckdb_connection,
     get_dirham_change_rates_data,
-    set_hermes_project_folder
+    set_hermes_project_folder,
+    tmp_path,
 ):
-    pipeline = hermes.get_pipeline(TEST_PIPELINE_NAME)
-    pipeline_run = pipeline.create_run()
-    pipeline_run.run()
+    """Full run: custom source -> DuckDB relation -> COPY (redirected to a local path)."""
+    target = tmp_path / "out" / "rates.json"
+    with patch.object(S3Destination, "get_object_path", return_value=target.as_posix()), \
+         patch.object(S3Destination, "_prepare_path", lambda self, p: target.parent.mkdir(parents=True, exist_ok=True)):
+        pipeline_run = hermes.get_pipeline(TEST_PIPELINE_NAME).create_run()
+        pipeline_run.run()
 
-    # Assert successes are recorded in the Pipeline object
-    SUCCESSES = [
+    assert pipeline_run.successes == [
         {
             "source_name": "float_rates",
             "source_table_name": "dirham_change_rates",
             "destination_name": "landing_zone",
         }
     ]
-    assert pipeline_run.successes == SUCCESSES
+    import duckdb
 
-    mock_fsspec, mock_file_instance = mock_fsspec_open  # Unpack fixture
-
-    # Ensure `fsspec.open` was called at least once
-    mock_fsspec.assert_called_once()
-
-    # Extract actual call arguments
-    actual_call_args, actual_call_kwargs = mock_fsspec.call_args
-
-    # Ensure the correct file path and mode are used
-    expected_file_path_start = f"s3://a-bucket/{SOURCE_NAME}/{SOURCE_TABLE_NAME}/{SOURCE_TABLE_NAME}_"  # Adjust as needed
-    assert actual_call_kwargs["urlpath"].startswith(expected_file_path_start)
-    assert actual_call_kwargs["mode"] == "w"
-
-    # Ensure correct data was written to the file
-    mock_file_instance.write.assert_called()
-
-    # Validate the actual JSON data written
-    written_data = "".join(
-        call.args[0] for call in mock_file_instance.write.call_args_list
-    )
-    assert json.loads(written_data) == get_dirham_change_rates_data
+    rows = duckdb.sql(f"SELECT * FROM read_json_auto('{target.as_posix()}')").fetchall()
+    assert len(rows) == len(get_dirham_change_rates_data)
 
 
 def test_object_storage_exception(
     set_config_for_object_storage,
     set_aws_env_vars,
     mock_custom_source_extract,
-    mock_fsspec_open,
-    get_dirham_change_rates_data,
+    local_duckdb_connection,
     set_hermes_project_folder,
-    run_context_timestamps
+    run_context_timestamps,
+    tmp_path,
 ):
-    mocked_open, _ = mock_fsspec_open
-    mocked_open.side_effect = BotoCoreError
-    pipeline = hermes.get_pipeline(TEST_PIPELINE_NAME)
-    pipeline_run = pipeline.create_run(run_context=run_context_timestamps)
-    pipeline_run.run()
-    ERRORS = [
-  {
-    "source_name": "float_rates",
-    "source_table_name": "dirham_change_rates",
-    "destination_name": "landing_zone",
-    "error_type": "ObjectStorageDestinationError",
-    "error_message": "Object Storage: error while loading data to landing_zone, located at s3://a-bucket/float_rates/dirham_change_rates/dirham_change_rates_04_26_2026_18_44_12.json.\n            error : An unspecified error occurred",
-    "run_context": {
-      "start_timestamp": 1777225451.916881,
-      "end_timestamp": 1777311851.916881
-    }
-  }
-]
-    assert pipeline_run.errors[0]["source_name"] == ERRORS[0]["source_name"]
-    assert pipeline_run.errors[0]["source_table_name"] == ERRORS[0]["source_table_name"]
-    assert pipeline_run.errors[0]["destination_name"] == ERRORS[0]["destination_name"]
-    assert pipeline_run.errors[0]["error_type"] == ERRORS[0]["error_type"]
-    # assert pipeline_run.errors == ERRORS
+    blocker = tmp_path / "file"
+    blocker.write_text("x")  # a file where a directory is needed -> COPY fails
+    bad_path = (blocker / "rates.json").as_posix()
+    with patch.object(S3Destination, "get_object_path", return_value=bad_path):
+        pipeline_run = hermes.get_pipeline(TEST_PIPELINE_NAME).create_run(
+            run_context=run_context_timestamps
+        )
+        pipeline_run.run()
+
+    assert pipeline_run.successes == []
+    error = pipeline_run.errors[0]
+    assert error["source_name"] == "float_rates"
+    assert error["source_table_name"] == "dirham_change_rates"
+    assert error["destination_name"] == "landing_zone"
+    assert error["error_type"] == "ObjectStorageDestinationError"

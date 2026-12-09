@@ -48,6 +48,9 @@ def test_load_definitions(mock_get_definition_file_path, mock_get_config_folder,
         TEST_CONFIG_SOURCEA,
     ]
 
+    # Clear cache to ensure fresh read (tests may have been run before)
+    from hermes.utils import get_definitions_from_file
+    get_definitions_from_file.cache_clear()
     # Run function
     definitions = get_definitions_from_file()
 

@@ -1,0 +1,17 @@
+[project]
+name = "pdf_source"
+version = "0.1.0"
+description = "Hermes PDF source connector"
+readme = "README.md"
+authors = [
+    { name = "Brocoli Data", email = "contact.brocoli@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "hermes",
+    "requests>=2.32.3",
+    "pdfplumber>=0.11.0",
+]
+
+[project.entry-points."hermes_plugins.sources"]
+pdf = "pdf_source.connector:PdfSource"

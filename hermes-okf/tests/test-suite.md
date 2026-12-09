@@ -25,7 +25,8 @@ tests/
 │   ├── test_utils.py                        # Utility tests
 │   ├── test_hermes_cli.py                   # CLI tests
 │   ├── source/
-│   │   └── test_custom.py                   # Custom source unit tests
+│   │   ├── test_custom.py                   # Custom source unit tests
+│   │   └── test_pdf.py                      # PDF source unit tests
 │   └── destination/
 │       ├── test_athena_iceberg.py            # Athena Iceberg unit tests
 │       ├── test_object_storage.py            # Generic object storage unit tests

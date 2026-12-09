@@ -10,7 +10,7 @@ generated: { by: "pi/claude-sonnet-4-20250514", at: "2025-07-17T00:00:00Z" }
 
 # Custom Source
 
-The Custom Source plugin allows users to write their own Python extractor classes and reference them in pipeline configuration. It is the only source connector currently shipped with Hermes.
+The Custom Source plugin allows users to write their own Python extractor classes and reference them in pipeline configuration. See also [PDF Source](/plugins/sources/pdf-source.md) for PDF files.
 
 ## Entry Point
 
@@ -53,12 +53,13 @@ Extends [BaseSource](/core/connectors.md).
 | Method                          | Description                                                    |
 |---------------------------------|----------------------------------------------------------------|
 | `extract(table_name, context)` | Calls the extractor with table kwargs + run context            |
-| `process_data(raw_data)`        | Converts raw extraction output into a Pandas DataFrame         |
+| `to_tabular(raw_data, table)`   | Calls the user extractor's required `to_tabular` (Relation, Arrow, DataFrame or list of dicts) |
+| `process_data(raw_data)`        | Optional processed-stage transformation returning tabular data |
 | `_get_table_config(table_name)` | Looks up table configuration by name                          |
 
 ### Data Processing
 
-The `process_data` method converts raw dict data into a `pd.DataFrame`. Destinations with `data_stage = "processed"` receive DataFrames; those with `data_stage = "raw"` receive the raw dict keyed by `data_key`.
+All destinations receive DuckDB `Relation`s. Raw-stage destinations get `to_tabular(raw[data_key])`; processed-stage destinations get `process_data(...)`. Both are normalized by `hermes.duckdb_utils.as_relation`.
 
 ## Exceptions
 

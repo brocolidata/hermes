@@ -25,6 +25,7 @@ Hermes is a lightweight, serverless-compatible Python Extract-Load (EL) data fra
 
 ### Sources
 * [Custom Source](/plugins/sources/custom-source.md) — Extract data using user-defined Python functions
+* [PDF Source](/plugins/sources/pdf-source.md) — Download PDFs via requests.Session and parse them with a user pdfplumber function
 
 ### Destinations
 * [Generic Object Storage](/plugins/destinations/generic-object-storage.md) — Abstract base for object storage destinations

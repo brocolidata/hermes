@@ -35,6 +35,7 @@ def mock_extractor():
     """Mocked extractor for testing."""
     extractor = MagicMock()
     extractor.extract.return_value = {"float_rates": {"USD": 1.0, "EUR": 0.85}}
+    extractor.to_tabular.return_value = [{"currency": "USD", "rate": 1.0}]
     extractor.process_data.return_value = pd.DataFrame(
         [{"currency": "USD", "rate": 1.0}, {"currency": "EUR", "rate": 0.85}]
     )
@@ -66,7 +67,7 @@ def test_custom_source_extract(mock_get_extractor, test_source_config, mock_extr
     source = CustomSource(test_source_config)
 
     # Call extract
-    extracted_data = source.extract("float_rates", run_context=run_context_timestamps)
+    extracted_data = source.extract("float_rates", run_context=run_context_timestamps, con=None)
 
     # Validate extraction call
     mock_extractor.extract.assert_called_once_with(
@@ -165,3 +166,52 @@ def test_custom_source_process_data_exception(mock_get_extractor, test_source_co
         """
     with pytest.raises(CustomSourceError, match=ERROR_MSG):
         source.process_data({"float_rates": {"USD": 1.0, "EUR": 0.85}})
+
+
+@patch.object(CustomSource, "_get_extractor")
+def test_custom_source_to_tabular(mock_get_extractor, test_source_config, mock_extractor):
+    mock_get_extractor.return_value = lambda: mock_extractor
+    source = CustomSource(test_source_config)
+    raw = {"USD": 1.0}
+    assert source.to_tabular(raw, "float_rates") == [{"currency": "USD", "rate": 1.0}]
+    mock_extractor.to_tabular.assert_called_once_with(raw)
+
+
+@patch.object(CustomSource, "_get_extractor")
+def test_custom_source_to_tabular_not_implemented(mock_get_extractor, test_source_config):
+    extractor = MagicMock()
+    extractor.to_tabular.return_value = NotImplemented
+    mock_get_extractor.return_value = lambda: extractor
+    source = CustomSource(test_source_config)
+    with pytest.raises(CustomSourceError, match="must implement to_tabular"):
+        source.to_tabular({}, "float_rates")
+
+
+@patch.object(CustomSource, "_get_extractor")
+def test_custom_source_to_tabular_exception(mock_get_extractor, test_source_config):
+    extractor = MagicMock()
+    extractor.to_tabular.side_effect = Exception("boom")
+    mock_get_extractor.return_value = lambda: extractor
+    source = CustomSource(test_source_config)
+    with pytest.raises(CustomSourceError, match="boom"):
+        source.to_tabular({}, "float_rates")
+
+
+@patch.object(CustomSource, "_get_extractor")
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda: [{"a": 1}],
+        lambda: pd.DataFrame([{"a": 1}]),
+        lambda: __import__("pyarrow").Table.from_pylist([{"a": 1}]),
+    ],
+)
+def test_custom_source_to_relation_accepts_tabular_types(
+    mock_get_extractor, test_source_config, duckdb_con, factory
+):
+    extractor = MagicMock()
+    extractor.to_tabular.return_value = factory()
+    mock_get_extractor.return_value = lambda: extractor
+    source = CustomSource(test_source_config)
+    rel = source.to_relation(duckdb_con, {}, "float_rates")
+    assert rel.fetchall() == [(1,)]

@@ -3,6 +3,8 @@ from generic_object_storage_destination.connector import ObjectStorageDestinatio
 
 
 class S3Destination(ObjectStorageDestination):
+    extensions = ("httpfs", "aws")
+
     def __init__(self, destination_config: omegaconf.dictconfig.DictConfig):
         """Create an instance of the connector
 

@@ -1,10 +1,12 @@
 import datetime as dt
 import json
 import pathlib
-from unittest.mock import mock_open, patch
+from unittest.mock import MagicMock, patch
 
+import duckdb
 import omegaconf
 import pandas as pd
+import pyarrow as pa
 import pytest
 from custom_source.connector import CustomSource
 
@@ -46,22 +48,19 @@ def set_hermes_config_folder(monkeypatch):
 
 
 @pytest.fixture
-def mock_fsspec_open():
-    """Fixture to mock fsspec.open in a context manager."""
-    mock_file = mock_open()
-
-    # Ensure `.__enter__()` returns a file-like object
-    mock_open_instance = mock_file.return_value.__enter__.return_value
-
-    with patch("fsspec.open", mock_file) as mocked_open:
-        yield mocked_open, mock_open_instance  # Provide both mock objects
+def duckdb_con():
+    """Fixture providing an in-memory DuckDB connection."""
+    con = duckdb.connect(":memory:")
+    yield con
+    con.close()
 
 
 @pytest.fixture
-def mock_athena_to_iceberg():
-    """Fixture to mock awswrangler.athena.to_iceberg."""
-    with patch("awswrangler.athena.to_iceberg") as mock_to_iceberg:
-        yield mock_to_iceberg  # Provide the mock to tests
+def sample_relation(duckdb_con):
+    """Fixture providing a small DuckDB relation."""
+    return duckdb_con.from_arrow(
+        pa.Table.from_pylist([{"id": 1, "value": "A"}, {"id": 2, "value": "B"}])
+    )
 
 
 ## CUSTOM SOURCE FIXTURES
@@ -124,3 +123,33 @@ def run_context_timestamps():
         "start_timestamp": now.timestamp(),
         "end_timestamp": tomorrow.timestamp()
     }
+
+## DUCKDB RUN CONNECTION FIXTURES
+
+@pytest.fixture
+def mock_duckdb_connection():
+    """Patch the per-run connection factory with a MagicMock connection (no AWS/extension calls)."""
+    con = MagicMock()
+    con.execute.return_value.fetchone.return_value = (0,)
+    with patch("hermes.pipeline.duckdb_utils.create_connection", return_value=con):
+        yield con
+
+
+@pytest.fixture
+def local_duckdb_connection():
+    """Patch the per-run connection factory with a real in-memory connection without extensions."""
+    with patch(
+        "hermes.pipeline.duckdb_utils.create_connection",
+        side_effect=lambda *a, **k: duckdb.connect(":memory:"),
+    ) as factory:
+        yield factory
+
+
+@pytest.fixture(autouse=True)
+def clear_definitions_cache():
+    """get_definitions_from_file is lru_cached; isolate tests that use different artifact folders."""
+    from hermes.utils import get_definitions_from_file
+
+    get_definitions_from_file.cache_clear()
+    yield
+    get_definitions_from_file.cache_clear()
